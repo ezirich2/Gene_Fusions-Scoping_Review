@@ -1,0 +1,359 @@
+---
+title: "Figure 3 — Methodological landscape (v3)"
+author: "Scoping Review Team"
+date: "`r format(Sys.Date(), '%d %B %Y')`"
+output:
+  html_document:
+    toc: true
+    theme: flatly
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, out.width = "100%")
+
+# ---- Packages (showtext / sysfonts are no longer needed) --------------------
+pkgs <- c("dplyr", "tidyr", "stringr", "ggplot2", "patchwork", "ragg", "svglite")
+inst <- pkgs[!pkgs %in% rownames(installed.packages())]
+if (length(inst)) install.packages(inst)
+suppressMessages({
+  library(dplyr); library(tidyr); library(stringr); library(ggplot2)
+  library(patchwork); library(ragg)
+})
+
+dir.create("figures/panels", recursive = TRUE, showWarnings = FALSE)
+dir.create("tables", showWarnings = FALSE)
+
+# ---- Fonts and sizes ----------------------------------------------------------
+# Arial is used when installed (Windows/macOS); elsewhere the closest sans is used.
+# ragg and cairo_pdf read system fonts directly, so showtext_auto() must NOT be
+# turned on: it rescales every size and was what made the text overflow before.
+base_family <- "Arial"
+
+# All sizes are real points on a 180 mm (7.09 in) wide figure.
+sz_body <- 8      # labels, axis text, legend entries
+sz_head <- 9      # panel headers, matrix column labels
+sz_num  <- 16     # big numbers in the matrix
+sz_tag  <- 13     # panel letters
+pt <- function(x) x / ggplot2::.pt      # points -> geom_text size (mm)
+```
+
+## Colour scheme
+
+```{r colours}
+txt_dark <- "#000000"
+
+col_primary      <- "#0072B2"   # Okabe-Ito blue
+col_lightblue    <- "#56B4E9"   # Okabe-Ito sky blue
+col_amber        <- "#E69F00"   # Okabe-Ito orange
+col_grey         <- "#BDBDBD"
+col_splice       <- "#D55E00"   # Okabe-Ito vermillion
+col_strip_blue   <- "#CFE0F0"
+col_strip_orange <- "#FBE0C8"
+col_strip_grey   <- "#E2E2E2"
+```
+
+## Data
+
+The counts below are exactly as in the previous version of the figure.
+
+```{r data}
+gen <- tibble(
+  category = factor(c("RNA-seq whole transcriptome", "Targeted RNA panel", "Lab-only / RT-qPCR"),
+                    levels = c("RNA-seq whole transcriptome", "Targeted RNA panel", "Lab-only / RT-qPCR")),
+  n = c(15L, 3L, 2L),
+  fill = c(col_primary, col_lightblue, col_amber)
+)
+
+tools <- tibble(
+  family = c(rep("Fusion detection", 7), rep("Splicing analysis", 5)),
+  tool = c("STAR-Fusion", "FusionCatcher", "TopHat-based", "Arriba", "CICERO",
+           "Chimerascan", "JAFFA",
+           "Custom pipelines", "Cufflinks/Cuffdiff", "rMATS", "SUPPA/SUPPA2",
+           "IsoformSwitchAnalyzeR"),
+  n = c(5, 5, 4, 3, 3, 2, 1, 4, 3, 1, 1, 1)
+) %>%
+  mutate(family = factor(family, levels = c("Fusion detection", "Splicing analysis")),
+         fcol = ifelse(family == "Fusion detection", col_primary, col_splice))
+
+integration <- tibble(
+  comp = factor(c("Computational analysis", "Computational analysis",
+                  "No computational analysis", "No computational analysis"),
+                levels = c("Computational analysis", "No computational analysis")),
+  exp  = factor(c("Experimental validation", "No experimental validation",
+                  "Experimental validation", "No experimental validation"),
+                levels = c("Experimental validation", "No experimental validation")),
+  n    = c(21L, 3L, 2L, 0L)
+)
+
+comparators <- tibble(
+  comparator = factor(c("Tumour vs normal tissue / cells",
+                        "Fusion-status-defined groups",
+                        "Within-patient disease stages",
+                        "No comparator reported"),
+                      levels = c("Tumour vs normal tissue / cells",
+                                 "Fusion-status-defined groups",
+                                 "Within-patient disease stages",
+                                 "No comparator reported")),
+  n = c(11L, 4L, 3L, 5L),
+  fcol = c(col_primary, col_lightblue, col_amber, col_grey)
+)
+```
+
+## Shared theme
+
+```{r theme}
+theme_fig3 <- function() {
+  theme_minimal(base_size = sz_body, base_family = base_family) +
+    theme(
+      text               = element_text(family = base_family, colour = txt_dark),
+      axis.text          = element_text(size = sz_body, colour = txt_dark),
+      axis.title         = element_text(size = sz_body, colour = txt_dark),
+      panel.grid.major.y = element_blank(),
+      panel.grid.minor   = element_blank(),
+      panel.grid.major.x = element_line(colour = "grey90", linewidth = 0.3),
+      axis.ticks.x       = element_line(colour = "grey40", linewidth = 0.3),
+      axis.ticks.length  = unit(1.5, "mm"),
+      plot.margin        = margin(2, 6, 2, 2)
+    )
+}
+```
+
+## Panel E — pipeline strip
+
+```{r plotE, fig.width = 7.09, fig.height = 1.0, dpi = 300}
+strip <- tibble(
+  x = 1:5,
+  label = c("Sample\nBM / PB",
+            "RNA-seq\nTargeted panel\nLab-only",
+            "Fusion callers\nSplicing tools",
+            "Validation\nRT-PCR \u00b7 Sanger\nFISH \u00b7 CRISPR",
+            "Comparator\nnormal \u00b7 stage\nfusion-status\nor none"),
+  fill  = c(col_strip_blue, col_strip_blue, col_strip_orange,
+            col_strip_orange, col_strip_grey)
+)
+
+pE <- ggplot(strip) +
+  geom_tile(aes(x, 1, fill = fill), width = 0.80, height = 1.0,
+            colour = "black", linewidth = 0.5) +
+  geom_text(aes(x, 1, label = label), size = pt(sz_body), fontface = "bold",
+            family = base_family, colour = "black", lineheight = 1.05) +
+  geom_segment(data = tibble(x = 1:4),
+               aes(x = x + 0.41, xend = x + 0.59, y = 1, yend = 1),
+               arrow = arrow(length = unit(1.6, "mm"), type = "closed"),
+               colour = "black", linewidth = 0.5) +
+  scale_fill_identity() +
+  coord_cartesian(xlim = c(0.52, 5.48), ylim = c(0.45, 1.55), expand = FALSE) +
+  theme_void() +
+  theme(plot.margin = margin(0, 0, 0, 0))
+pE
+```
+
+## Panel A — data-generation donut
+
+```{r plotA, fig.width = 3.4, fig.height = 3.0, dpi = 300}
+gen_lab <- gen %>%
+  mutate(lab_col = ifelse(fill == col_primary, "white", "black"))
+
+# position_stack(reverse = TRUE) draws the slices in data order (15, then 3, then 2),
+# and the labels use the same stacking, so each number sits on its own slice.
+# group = category makes the bars and the labels stack identically
+pA_donut <- ggplot(gen_lab, aes(x = 1, y = n, group = category)) +
+  geom_col(aes(fill = fill), width = 0.55, colour = "white", linewidth = 0.8,
+           position = position_stack(reverse = TRUE)) +
+  geom_text(aes(label = n, colour = lab_col), position = position_stack(vjust = 0.5, reverse = TRUE),
+            size = pt(sz_head), fontface = "bold", family = base_family) +
+  annotate("text", x = -0.3, y = 0, label = "RNA-seq", vjust = -0.35,
+           size = pt(sz_head + 1), fontface = "bold", family = base_family) +
+  annotate("text", x = -0.3, y = 0, label = "15/20 (75%)", vjust = 1.25,
+           size = pt(sz_body), family = base_family) +
+  coord_polar(theta = "y", start = 0) +
+  scale_x_continuous(limits = c(-0.3, 1.3)) +
+  scale_fill_identity() + scale_colour_identity() +
+  theme_void() +
+  theme(plot.margin = margin(0, 0, 0, 0))
+
+gen_leg <- gen %>%
+  mutate(y = 3 - as.integer(category),
+         label = c("RNA-seq whole transcriptome (15)",
+                   "Targeted RNA panel (3)",
+                   "Lab-only / RT-qPCR (2)"))
+
+pA_leg <- ggplot(gen_leg) +
+  geom_tile(aes(x = 0, y = y, fill = fill), width = 0.28, height = 0.6) +
+  geom_text(aes(x = 0.28, y = y, label = label), hjust = 0,
+            size = pt(sz_body), family = base_family, colour = "black") +
+  scale_fill_identity() +
+  scale_x_continuous(limits = c(-0.25, 4.2)) +
+  scale_y_continuous(limits = c(-0.5, 2.5)) +
+  theme_void() +
+  theme(plot.margin = margin(0, 0, 0, 12))
+
+pA <- pA_donut / pA_leg + plot_layout(heights = c(1, 0.5))
+pA
+```
+
+## Panel B — tool families (dot-lollipop)
+
+```{r plotB, fig.width = 3.5, fig.height = 3.0, dpi = 300}
+# explicit row positions: fusion block on top, splicing block below, a header row for each
+tools_lab <- tools %>%
+  group_by(family) %>% mutate(k = row_number()) %>% ungroup() %>%
+  mutate(row = ifelse(family == "Fusion detection", 15 - k, 6 - k))   # 14..8 and 5..1
+
+headers <- tibble(
+  label = c("Fusion detection (7 tools)", "Splicing analysis (5 tools)"),
+  row   = c(15.2, 6.2),
+  fcol  = c(col_primary, col_splice)
+)
+
+pB <- ggplot(tools_lab) +
+  geom_segment(aes(x = 0, xend = n, y = row, yend = row, colour = fcol),
+               linewidth = 1.1, lineend = "round") +
+  geom_point(aes(n, row, fill = fcol), shape = 21, size = 3.4,
+             colour = "white", stroke = 0.7) +
+  geom_text(aes(x = n, y = row, label = n), nudge_x = 0.38, hjust = 0,
+            size = pt(sz_body), family = base_family, colour = "black") +
+  geom_text(data = headers, aes(x = -0.05, y = row, label = label, colour = fcol),
+            hjust = 0, fontface = "bold", size = pt(sz_head), family = base_family) +
+  scale_fill_identity() + scale_colour_identity() +
+  scale_y_continuous(breaks = tools_lab$row, labels = tools_lab$tool,
+                     limits = c(0.4, 16), expand = c(0, 0)) +
+  scale_x_continuous(limits = c(-0.05, 6.4), breaks = 0:6, expand = c(0, 0)) +
+  labs(x = "Number of papers citing the tool", y = NULL) +
+  theme_fig3() +
+  theme(axis.ticks.y = element_blank(), axis.line.x = element_line(colour = "grey40", linewidth = 0.3))
+pB
+```
+
+## Panel C — integration matrix
+
+```{r plotC, fig.width = 3.4, fig.height = 2.6, dpi = 300}
+pC <- ggplot(integration, aes(x = exp, y = comp, fill = n)) +
+  geom_tile(colour = "black", linewidth = 0.6) +
+  geom_text(aes(label = n), size = pt(sz_num), fontface = "bold", family = base_family,
+            colour = "black") +
+  scale_fill_gradient(low = "#FFFFFF", high = "#BCD6EC", guide = "none") +
+  scale_x_discrete(position = "top", expand = c(0, 0),
+                   labels = function(x) str_wrap(x, 14)) +
+  scale_y_discrete(limits = rev(levels(integration$comp)), expand = c(0, 0),
+                   labels = function(x) str_wrap(x, 14)) +
+  labs(x = NULL, y = NULL) +
+  theme_fig3() +
+  theme(axis.text.x.top = element_text(size = sz_head, face = "bold", lineheight = 1.0,
+                                       margin = margin(b = 4)),
+        axis.text.y     = element_text(size = sz_head, face = "bold", lineheight = 1.0,
+                                       hjust = 1),
+        panel.grid = element_blank(), axis.ticks = element_blank())
+pC
+```
+
+## Panel D — comparator bars
+
+```{r plotD, fig.width = 3.5, fig.height = 2.6, dpi = 300}
+pD <- ggplot(comparators, aes(x = n, y = comparator)) +
+  geom_col(aes(fill = fcol), width = 0.62, colour = "black", linewidth = 0.3) +
+  geom_text(aes(label = n), nudge_x = 0.3, hjust = 0, size = pt(sz_head),
+            fontface = "bold", family = base_family, colour = "black") +
+  scale_fill_identity() +
+  scale_y_discrete(limits = rev(levels(comparators$comparator)),
+                   labels = function(x) str_wrap(x, 20)) +
+  scale_x_continuous(limits = c(0, 13), breaks = c(0, 5, 10), expand = c(0, 0)) +
+  labs(x = "Number of papers", y = NULL) +
+  theme_fig3() +
+  theme(axis.ticks.y = element_blank(), axis.line.x = element_line(colour = "grey40", linewidth = 0.3))
+pD
+```
+
+## Tag the panels
+
+Letters follow the reading order: A and B on top, C and D in the middle, E (the
+pipeline strip) at the bottom. Panels A and E are wrapped so that patchwork does not
+align them to the axes of the other panels.
+
+```{r tag}
+tag_theme <- theme(plot.title = element_text(size = sz_tag, face = "bold", family = base_family,
+                                             colour = "black", hjust = 0, margin = margin(2, 0, 2, 0)),
+                   plot.title.position = "plot")
+tag_panel <- function(p, letter) p + labs(title = letter) + tag_theme
+
+# panel A is a nested layout (donut + legend), so its letter goes through plot_annotation()
+pA_tagged <- patchwork::wrap_elements(full = pA + plot_annotation(title = "A", theme = tag_theme))
+pB_tagged <- tag_panel(pB, "B")
+pC_tagged <- tag_panel(pC, "C")
+pD_tagged <- tag_panel(pD, "D")
+pE_tagged <- patchwork::wrap_elements(full = tag_panel(pE, "E"))
+```
+
+## Save each panel separately
+
+Each panel is written as a 300 dpi PNG and a vector PDF in `figures/panels/`, at the
+size it has in the combined figure.
+
+```{r save-panels, include=FALSE}
+save_panel <- function(p, name, w, h) {
+  ragg::agg_png(sprintf("figures/panels/Fig3%s.png", name), width = w, height = h,
+                units = "in", res = 300, background = "white")
+  print(p); invisible(dev.off())
+  grDevices::cairo_pdf(sprintf("figures/panels/Fig3%s.pdf", name), width = w, height = h,
+                       family = base_family)
+  print(p); invisible(dev.off())
+}
+save_panel(pA_tagged, "A_data_generation", 3.4,  3.0)
+save_panel(pB_tagged, "B_tools",           3.5,  3.0)
+save_panel(pC_tagged, "C_integration",     3.4,  2.6)
+save_panel(pD_tagged, "D_comparators",     3.5,  2.6)
+save_panel(pE_tagged, "E_pipeline",        7.09, 1.0)
+```
+
+```{r show-panels, echo=FALSE, out.width = "48%", fig.show = "hold"}
+knitr::include_graphics(c("figures/panels/Fig3A_data_generation.png",
+                          "figures/panels/Fig3B_tools.png"))
+knitr::include_graphics(c("figures/panels/Fig3C_integration.png",
+                          "figures/panels/Fig3D_comparators.png"))
+knitr::include_graphics("figures/panels/Fig3E_pipeline.png")
+```
+
+## Assemble the combined figure
+
+```{r assemble, fig.width = 7.09, fig.height = 7.4, dpi = 300}
+final <- (pA_tagged | pB_tagged) /
+         (pC_tagged | pD_tagged) /
+         pE_tagged +
+  plot_layout(heights = c(3.0, 2.6, 1.0))
+final
+```
+
+## Save the combined figure
+
+`agg_png()` writes a true 7.09 x 7.4 in image; the PDF and SVG are vector files with
+live text.
+
+```{r save, include=FALSE}
+fig_w_in <- 7.09
+fig_h_in <- 7.4
+
+ragg::agg_png("figures/Fig3_methodological_landscape_300dpi.png",
+              width = fig_w_in, height = fig_h_in, units = "in", res = 300, background = "white")
+print(final); invisible(dev.off())
+
+ragg::agg_png("figures/Fig3_methodological_landscape_final.png",
+              width = fig_w_in, height = fig_h_in, units = "in", res = 600, background = "white")
+print(final); invisible(dev.off())
+
+ragg::agg_png("figures/Fig3_methodological_landscape_1600dpi_final.png",
+              width = fig_w_in, height = fig_h_in, units = "in", res = 1600, background = "white")
+print(final); invisible(dev.off())
+
+grDevices::cairo_pdf("figures/Fig3_methodological_landscape.pdf",
+                     width = fig_w_in, height = fig_h_in, family = base_family)
+print(final); invisible(dev.off())
+
+svglite::svglite("figures/Fig3_methodological_landscape.svg",
+                 width = fig_w_in, height = fig_h_in)
+print(final); invisible(dev.off())
+getwd()
+```
+
+```{r preview, echo=FALSE, out.width="100%"}
+knitr::include_graphics("figures/Fig3_methodological_landscape_300dpi.png")
+```

@@ -1,0 +1,283 @@
+---
+title: "Geographic Origin of Included Studies: Gene Fusion-Associated Splicing in ALL"
+author: "Scoping Review Team"
+date: "`r format(Sys.Date(), '%d %B %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    theme: flatly
+    df_print: paged
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 22, fig.height = 8.8, dpi = 100,
+                      out.width = "100%")
+
+suppressMessages({
+  library(dplyr)
+  library(tidyr)
+  library(stringr)
+  library(ggplot2)
+  library(maps)       # install.packages("maps")
+})
+
+dir.create("tables",  showWarnings = FALSE)
+dir.create("figures", showWarnings = FALSE)
+```
+
+## Overview
+
+This document draws an infographic world map of the **20 studies** included in
+the scoping review of gene fusion-associated transcript remodeling and splicing
+alterations in ALL (data from **Table 1** of the manuscript). Each country gets
+a coloured pin whose ring shows the number of included papers. The studies are
+listed beside each pin as author-year flags coloured by the ALL lineage they
+examined: B-ALL, T-ALL, or both lineages / mixed cohort. Multi-country papers
+are listed under every participating country and marked with a dagger.
+
+## 1. Data (Table 1)
+
+```{r data}
+papers <- tribble(
+  ~Author_Year,             ~Year, ~Country_Region,                                          ~ALL_Subtype,
+  "Iacobucci 2010",         2010,  "Italy",                                                  "B-ALL",
+  "Iacobucci 2012",         2012,  "Italy",                                                  "B-ALL",
+  "Kalender Atak 2013",     2013,  "Belgium, Italy, Netherlands",                            "T-ALL",
+  "Tokunaga 2013",          2013,  "Japan",                                                  "B-ALL",
+  "Lilljebjorn 2016",       2016,  "Sweden, Germany",                                        "B-ALL",
+  "Bond 2018",              2018,  "France",                                                 "T-ALL",
+  "Schmidt 2018",           2018,  "Australia",                                              "B-ALL",
+  "Pincez 2019",            2019,  "Canada",                                                 "B-ALL",
+  "da Fonseca Bastos 2020", 2020,  "Brazil",                                                 "B-ALL",
+  "Zhao 2020",              2020,  "USA, China",                                             "B-ALL and T-ALL",
+  "Zerkalenkova 2021",      2021,  "Russia",                                                 "T-ALL",
+  "Closa 2022",             2022,  "Australia, Spain, USA, Netherlands",                     "B-ALL",
+  "Tirtakusuma 2022",       2022,  "UK, Netherlands, Poland, Germany, Russia, USA, Austria", "B-ALL",
+  "Liu 2023",               2023,  "USA",                                                    "Mixed (pan-cancer)",
+  "Zhang 2024",             2024,  "China",                                                  "B-ALL and T-ALL",
+  "Pepeler 2025",           2025,  "Turkey",                                                 "B-ALL",
+  "Ramilo Amor 2025",       2025,  "Sweden, USA",                                            "T-ALL",
+  "Chen 2026",              2026,  "China",                                                  "B-ALL",
+  "Gupta 2026",             2026,  "India",                                                  "B-ALL",
+  "Kaur 2026",              2026,  "India",                                                  "B-ALL"
+) %>%
+  mutate(lineage = factor(
+    case_when(ALL_Subtype == "B-ALL" ~ "B-ALL",
+              ALL_Subtype == "T-ALL" ~ "T-ALL",
+              TRUE                   ~ "Both lineages / mixed cohort"),
+    levels = c("B-ALL", "T-ALL", "Both lineages / mixed cohort")))
+
+lineage_cols <- c("B-ALL"                        = "#0072B2",
+                  "T-ALL"                        = "#D55E00",
+                  "Both lineages / mixed cohort" = "#009E73")
+
+papers
+```
+
+## 2. Country extraction
+
+Same approach as the main analysis document: a small country vocabulary is
+matched against the free-text `Country_Region` field and each paper is counted
+once per country.
+
+```{r countries}
+country_vocab <- c("USA", "United States", "China", "Italy", "Sweden", "Germany",
+                   "Turkey", "Russia", "United Kingdom", "UK", "Netherlands",
+                   "Poland", "Austria", "Australia", "Spain", "Japan", "India",
+                   "France", "Canada", "Brazil", "Belgium")
+country_synonyms <- c("United States" = "USA", "United Kingdom" = "UK")
+
+countries_long <- papers %>%
+  mutate(country = str_extract_all(Country_Region,
+                                   regex(paste(country_vocab, collapse = "|")))) %>%
+  unnest(country) %>%
+  mutate(country = recode(country, !!!country_synonyms)) %>%
+  distinct(Author_Year, Year, lineage, country) %>%
+  group_by(Author_Year) %>%
+  mutate(multi = n() > 1) %>%
+  ungroup() %>%
+  mutate(tag = paste0(Author_Year, ifelse(multi, " \u2020", "")))
+
+tbl_country <- count(countries_long, country, sort = TRUE, name = "n")
+write.csv(tbl_country, "tables/country_counts_clean.csv", row.names = FALSE)
+
+tbl_country
+```
+
+## 3. Pin layout
+
+`lon`/`lat` is where the pin lands on the map, `hx`/`hy` is where the ring sits,
+and `side` puts the text to the right (`"R"`) or left (`"L"`) of the ring. Edit
+these numbers to move any pin.
+
+```{r pins}
+pins_layout <- tribble(
+  ~country,      ~lon,  ~lat,  ~hx,   ~hy,   ~side, ~col,
+  # left column (Americas)
+  "Canada",      -100,  58,    -212,  68,    "L",   "#4D4D4D",
+  "USA",         -98,   39,    -212,  28,    "L",   "#D55E00",
+  "Brazil",      -52,   -10,   -212,  -28,   "L",   "#009E73",
+  # North Atlantic (text to the left of the ring)
+  "France",      2.5,   46.6,  -44,   57,    "L",   "#0072B2",
+  "Spain",       -3.7,  40.2,  -44,   30,    "L",   "#999933",
+  # top row (Europe, west to east)
+  "UK",          -2,    53,    -152,  110,   "R",   "#332288",
+  "Belgium",     4.6,   50.6,  -92,   110,   "R",   "#7570B3",
+  "Netherlands", 5.5,   52.2,  -28,   110,   "R",   "#882255",
+  "Germany",     10.4,  51,    38,    110,   "R",   "#117733",
+  "Italy",       12.5,  42.8,  94,    110,   "R",   "#44AA99",
+  "Austria",     14.5,  47.5,  154,   110,   "R",   "#CC6677",
+  "Sweden",      16,    62,    212,   110,   "R",   "#B8860B",
+  "Poland",      19.5,  52,    270,   110,   "R",   "#6A3D9A",
+  # right column (Eurasia and Oceania)
+  "Russia",      60,    60,    218,   86,    "R",   "#66A61E",
+  "Turkey",      35,    39,    218,   62,    "R",   "#EE7733",
+  "Japan",       138,   36,    218,   40,    "R",   "#AA4499",
+  "China",       103,   35,    218,   14,    "R",   "#B2182B",
+  "India",       78,    22,    218,   -22,   "R",   "#E69F00",
+  "Australia",   134,   -25,   218,   -52,   "R",   "#005A32"
+)
+stopifnot(setequal(pins_layout$country, tbl_country$country))
+```
+
+```{r geometry}
+pt <- function(x) x / ggplot2::.pt   # font size in points -> geom size (mm)
+flag_gap <- 7.0                            # vertical spacing of study flags
+r <- 6.2                                   # ring radius (map units = degrees)
+pins <- pins_layout %>%          # rebuilt from pins_layout, so safe to re-run
+  left_join(tbl_country, by = "country") %>%
+  mutate(dx = lon - hx, dy = lat - hy, len = sqrt(dx^2 + dy^2),
+         sx = hx + r * dx / len, sy = hy + r * dy / len,      # stem start on ring
+         tx = ifelse(side == "R", hx + r + 3, hx - r - 3),     # text anchor
+         hj = ifelse(side == "R", 0, 1))
+
+rings <- pins %>%
+  tidyr::crossing(a = seq(0, 2 * pi, length.out = 90)) %>%
+  mutate(x = hx + r * cos(a), y = hy + r * sin(a))
+
+flags <- countries_long %>%
+  inner_join(select(pins, country, tx, hj, hy, col), by = "country") %>%
+  arrange(country, Year, Author_Year) %>%
+  group_by(country) %>%
+  mutate(y = hy - 4 - flag_gap * (row_number() - 1),
+         fcol = unname(lineage_cols[as.character(lineage)])) %>%
+  ungroup()
+```
+
+## 4. Base map
+
+Studied countries take their pin colour, Africa is tinted purple, and all other
+land is blue-grey.
+
+```{r base-map}
+africa_names <- c("Algeria","Angola","Benin","Botswana","Burkina Faso","Burundi",
+  "Cameroon","Central African Republic","Chad","Democratic Republic of the Congo",
+  "Republic of Congo","Djibouti","Egypt","Equatorial Guinea","Eritrea","Ethiopia",
+  "Gabon","Gambia","Ghana","Guinea","Guinea-Bissau","Ivory Coast","Kenya","Lesotho",
+  "Liberia","Libya","Madagascar","Malawi","Mali","Mauritania","Morocco","Mozambique",
+  "Namibia","Niger","Nigeria","Rwanda","Senegal","Sierra Leone","Somalia","South Africa",
+  "South Sudan","Sudan","Swaziland","Tanzania","Togo","Tunisia","Uganda","Zambia",
+  "Zimbabwe","Western Sahara")
+
+world <- map_data("world") %>%
+  filter(region != "Antarctica") %>%
+  left_join(select(pins, region = country, col), by = "region") %>%
+  mutate(fill = case_when(!is.na(col)              ~ col,
+                          region %in% africa_names ~ "#D9CBE3",
+                          TRUE                     ~ "#B9C6D1"),
+         studied = !is.na(col))
+```
+
+## 5. Infographic
+
+```{r fig-infographic}
+p <- ggplot() +
+  # land: studied countries take their pin colour; Africa is tinted purple
+  geom_polygon(data = filter(world, !studied),
+               aes(long, lat, group = group, fill = fill),
+               colour = "white", linewidth = 0.25) +
+  geom_polygon(data = filter(world, studied),
+               aes(long, lat, group = group, fill = fill),
+               colour = "white", linewidth = 0.3, alpha = 0.85) +
+  # stems and landing dots
+  geom_segment(data = pins, aes(x = sx, y = sy, xend = lon, yend = lat, colour = col),
+               linewidth = 1.3) +
+  geom_point(data = pins, aes(lon, lat, fill = col),
+             shape = 21, size = 5, colour = "white", stroke = 1.6) +
+  # rings with paper counts
+  geom_polygon(data = rings, aes(x, y, group = country), fill = "white", colour = NA) +
+  geom_path(data = rings, aes(x, y, group = country, colour = col), linewidth = 2.2) +
+  geom_text(data = pins, aes(hx, hy, label = n, colour = col),
+            fontface = "bold", size = pt(22)) +
+  # country names
+  geom_text(data = pins, aes(tx, hy + 3.4, label = toupper(country), hjust = hj,
+                             colour = col),
+            fontface = "bold", size = pt(14)) +
+  # study flags (coloured by lineage)
+  geom_label(data = flags, aes(tx, y, label = tag, hjust = hj, fill = fcol),
+             colour = "white", fontface = "bold", size = pt(10),
+             label.size = 0, label.padding = unit(0.28, "lines"),
+             label.r = unit(0.25, "lines")) +
+  scale_fill_identity() + scale_colour_identity() +
+  # Africa note
+  annotate("text", x = 20, y = 4, label = "No included\nstudy in Africa",
+           colour = "#6A1B9A", fontface = "bold", size = pt(14), lineheight = 0.95) +
+  coord_fixed(xlim = c(-275, 325), ylim = c(-108, 140), expand = FALSE) +
+  theme_void() +
+  theme(plot.background = element_rect(fill = "white", colour = NA),
+        plot.margin = margin(6, 6, 6, 6))
+
+# lineage key along the bottom (drawn on the map so the colours stay in sync)
+key <- tibble(lineage = names(lineage_cols), fcol = unname(lineage_cols),
+              x = c(-70, 5, 95), y = -82)
+p <- p +
+  geom_label(data = key, aes(x, y, label = lineage, fill = fcol),
+             colour = "white", fontface = "bold", size = pt(12),
+             label.size = 0, label.padding = unit(0.4, "lines")) +
+  annotate("text", x = 15, y = -92, size = pt(15), colour = "#4a5565",
+           label = "Ring = number of included papers.   \u2020 = multi-country paper, listed under each participating country.")
+
+# lineage key along the bottom (drawn on the map so the colours stay in sync)
+key <- tibble(lineage = names(lineage_cols), fcol = unname(lineage_cols),
+              x = c(-70, 5, 95), y = -82)
+p <- p +
+  geom_label(data = key, aes(x, y, label = lineage, fill = fcol),
+             colour = "white", fontface = "bold", size = pt(12),
+             label.size = 0, label.padding = unit(0.4, "lines")) +
+  annotate("text", x = 15, y = -92, size = pt(15), colour = "#4a5565",
+           label = "Ring = number of included papers.   \u2020 = multi-country paper, listed under each participating country.")
+
+p
+```
+
+```{r save-figure}
+ggsave("figures/study_country_infographic.png", p, width = 22, height = 8.8, dpi = 800)
+ggsave("figures/study_country_infographic.pdf", p, width = 22, height = 8.8)
+getwd()
+```
+
+## Notes for the manuscript
+
+- Papers are counted once per participating country, so country totals add up
+  to more than 20 (Tirtakusuma 2022 appears in seven countries).
+- Lineage colours follow Figure 3: B-ALL (blue), T-ALL (orange), both lineages
+  or mixed cohort (green). The mixed group is Zhao 2020, Zhang 2024 and Liu 2023
+  (a pan-cancer study).
+- No included study was conducted in Africa; this gap is shown by the purple
+  tint and label on the map.
+- Colours: lineage flags use the Okabe-Ito blue, vermillion and bluish green;
+  pin colours are drawn from the Okabe-Ito, Paul Tol and ColorBrewer
+  colour-blind-safe palettes, including red and green shades chosen to differ
+  in hue and lightness.
+- Font sizes are set in points (the `pt()` helper) for the exported width of
+  22 in; the smallest text (study flags and footnote) is 10 pt.
+- If a label overlaps after you edit the data, adjust `hx`, `hy` or `side` for
+  that country in the pin layout chunk.
+
+## Session info
+
+```{r session-info}
+sessionInfo()
+```
